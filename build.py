@@ -18,6 +18,7 @@ import json
 import math
 import re
 import shutil
+import sys
 import unicodedata
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -39,6 +40,9 @@ ZERO = {'ar': 0x660, 'fa': 0x6F0, 'bn': 0x9E6}
 # Locale handed to Intl for the visitor-side date line. Persian would otherwise
 # get the Solar Hijri calendar next to a Gregorian month table.
 INTL = {'en': 'en-GB', 'fa': 'fa-u-ca-gregory', 'ar': 'ar-u-nu-arab'}
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # faq_text next to this file, also under -I
+from faq_text import FAQ  # noqa: E402  (t117: questions under every city page)
 
 T = {
     'tr': {
@@ -673,12 +677,13 @@ def city_page(c, by_lang, strings, start, today):
             {'@type': 'ListItem', 'position': 2, 'name': name, 'item': url},
         ],
     }
+    faq_html, faq_ld = city_faq(c, start, today, facts[1][1])
     cards = ''.join(f'<li><span class="name">{esc(n)}</span><span class="time">{digits(v, lang)}</span></li>'
                     for n, v in zip(p, times))
     header_cells = ''.join(f'<th>{esc(n)}</th>' for n in p)
     others = [o for o in by_lang[lang] if o is not c]
     body = [
-        head(lang, title, desc, url, rel, alternates=city_alternates(c), jsonld=crumbs),
+        head(lang, title, desc, url, rel, alternates=city_alternates(c), jsonld=[crumbs, faq_ld]),
         f'<body>{top(lang, rel)}<main><div class="wrap">',
         f'<p class="crumbs"><a href="{rel}{lang}/">{esc(t["index_h1"])}</a> › {esc(c["countryNames"][lang])}</p>',
         f'<h1>{esc(t["h1"].format(city=name))}</h1>',
@@ -692,6 +697,7 @@ def city_page(c, by_lang, strings, start, today):
         f'<thead><tr><th>{esc(t["day"])}</th>{header_cells}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>',
         f'<h2>{esc(t["facts"])}</h2><dl class="facts">{facts_html}</dl>',
         f'<p class="note">{esc(t["note"].format(method=c["methodTitles"][lang]))}</p>',
+        faq_html,
     ]
     if others:
         # With GeoNames' towns a language holds hundreds of cities; listing all
@@ -726,6 +732,34 @@ def span(a, b):
     bh, bm = map(int, b.split(':'))
     minutes = (bh * 60 + bm) - (ah * 60 + am)
     return f'{minutes // 60}:{minutes % 60:02d}'
+
+
+def city_faq(c, start, today, asr):
+    """The questions under a city page: how the times are calculated, the
+    coming Ramadan's first day there, and the adhan offline - as text and as
+    schema.org FAQPage."""
+    lang = c['lang']
+    f = FAQ[lang]
+    name = c['names'][lang]
+    pairs = [(f['q_method'].format(city=name),
+              f['a_method'].format(method=c['methodTitles'][lang], asr=asr))]
+    coming = [r for r in RAMADANS if date.fromisoformat(r['start']) >= today]
+    if coming:
+        first = date.fromisoformat(coming[0]['start'])
+        i = (first - start).days
+        if 0 <= i < len(c['days']):
+            times = c['days'][i]
+            imsak, iftar = shift(times[0], c.get('imsakOffset', 0)), times[4]
+            pairs.append((f['q_ramadan'].format(city=name, year=digits(first.year, lang)),
+                          f['a_ramadan'].format(city=name, start=date_text(first, lang),
+                                                imsak=digits(imsak, lang), iftar=digits(iftar, lang))))
+    pairs.append((f['q_offline'].format(city=name), f['a_offline']))
+    html = (f'<h2>{esc(f["h2"])}</h2><div class="faq">'
+            + ''.join(f'<h3>{esc(q)}</h3><p>{esc(a)}</p>' for q, a in pairs) + '</div>')
+    ld = {'@context': 'https://schema.org', '@type': 'FAQPage',
+          'mainEntity': [{'@type': 'Question', 'name': q,
+                          'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in pairs]}
+    return html, ld
 
 
 def ramadan_slug(ramadan):
