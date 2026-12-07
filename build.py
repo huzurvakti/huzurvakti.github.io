@@ -716,6 +716,134 @@ def city_page(c, by_lang, strings, start, today):
     return '\n'.join(body)
 
 
+# Dec 2026 design (living sky, colours by the city's prayer time): first on a
+# handful of pages, the rest keep city_page until it is checked on phones.
+PILOT = {('tr', 'berlin'), ('tr', 'istanbul'), ('tr', 'ankara'), ('tr', 'cologne'), ('de', 'berlin'),
+         ('en', 'london'), ('ar', 'cairo'), ('ar', 'mecca'), ('ur', 'karachi'), ('id', 'jakarta')}
+DAYLEN = {'tr': 'Gün uzunluğu', 'en': 'Day length', 'ar': 'طول النهار', 'fa': 'طول روز', 'ur': 'دن کی لمبائی',
+          'bn': 'দিনের দৈর্ঘ্য', 'fr': 'Durée du jour', 'id': 'Panjang siang', 'ms': 'Panjang siang', 'ru': 'Долгота дня',
+          'sw': 'Urefu wa mchana', 'de': 'Tageslänge', 'az': 'Gündüzün uzunluğu', 'uz': 'Kun uzunligi', 'bs': 'Dužina dana'}
+ICONS = {
+    'compass': '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+}
+
+
+def icon(name, size=44):
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
+
+
+def city_page_v2(c, by_lang, strings, start, today):
+    lang = c['lang']
+    t = T[lang]
+    p = strings[lang]['prayers']
+    name = c['names'][lang]
+    rel = '../../'
+    url = f'{BASE}{lang}/{c["slug"]}/'
+    title = t['title'].format(city=name, p=p)
+    desc = t['desc'].format(city=name)
+    month_names = t['months']
+    index = max(0, min((today - start).days, len(c['days']) - 1))
+    times = c['days'][index]
+    printed = date.fromordinal(start.toordinal() + index)
+    of = t.get('months_of', month_names)
+    dateline = digits(f'{printed.day} {of[printed.month - 1]} {printed.year}', lang)
+    first = date(printed.year, printed.month, 1)
+    first_index = (first - start).days
+    rows, day = [], first
+    while day.month == printed.month:
+        i = first_index + day.day - 1
+        if 0 <= i < len(c['days']):
+            cls = ' class="now"' if day == printed else ''
+            cells = ''.join(f'<td>{digits(v, lang)}</td>' for v in c['days'][i])
+            rows.append(f'<tr data-d="{day.day}"{cls}><td>{digits(day.day, lang)}</td>{cells}</tr>')
+        day = date.fromordinal(day.toordinal() + 1)
+    month_title = t['month_title'].format(month=month_names[printed.month - 1], year=digits(printed.year, lang))
+    km = distance_km(c['lat'], c['lon'])
+    asr = t['asr_hanafi'] if c['madhab'] == 'hanafi' else t['asr_shafi']
+    facts = [(t['method'], c['methodTitles'][lang]), (t['asr'], asr)]
+    if km > 5:
+        facts.append((t['qibla'], t['qibla_value'].format(deg=digits(round(c['qibla']) % 360, lang))))
+        facts.append((t['distance'], f'{digits(round(km), lang)} {t["km"]}'))
+    facts.append((t['zone'], c['tz']))
+    facts_html = ''.join(f'<dt>{esc(k)}</dt><dd>{esc(v)}</dd>' for k, v in facts)
+    data = {
+        'from': start.isoformat(), 'tz': c['tz'], 'locale': INTL.get(lang, lang),
+        'zero': ZERO.get(lang, 48), 'months': month_names, 'monthTitle': t['month_title'],
+        'days': ''.join(''.join(v.replace(':', '') for v in day_times) for day_times in c['days']),
+    }
+    crumbs = {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+        {'@type': 'ListItem', 'position': 1, 'name': t['index_h1'], 'item': f'{BASE}{lang}/'},
+        {'@type': 'ListItem', 'position': 2, 'name': name, 'item': url}]}
+    faq_html, faq_ld = city_faq(c, start, today, asr)
+    cards = ''.join(f'<li><span class="name">{esc(n)}</span><span class="time">{digits(v, lang)}</span></li>'
+                    for n, v in zip(p, times))
+    marks = ''.join(f'<div class="mk{" lo" if k % 2 else ""}">'
+                    + (f'<b>{digits(v, lang)}</b>{esc(n)}' if k % 2 else f'{esc(n)}<b>{digits(v, lang)}</b>') + '</div>'
+                    for k, (n, v) in enumerate(zip(p, times)))
+    sunrise, sunset = times[1], times[4]
+    dl = (int(sunset[:2]) * 60 + int(sunset[3:])) - (int(sunrise[:2]) * 60 + int(sunrise[3:]))
+    boxes = []
+    if km > 5:
+        boxes.append(f'<div class="box">{icon("compass")}<div><div class="k">{esc(t["qibla"])}</div>'
+                     f'<div class="v">{digits(round(c["qibla"]) % 360, lang)}°</div>'
+                     f'<div class="s">{esc(t["distance"])}: {digits(round(km), lang)} {esc(t["km"])}</div></div></div>')
+    boxes.append(f'<div class="box">{icon("sun")}<div><div class="k">{esc(DAYLEN[lang])}</div>'
+                 f'<div class="v" id="daylen">{digits(f"{dl // 60}:{dl % 60:02d}", lang)}</div>'
+                 f'<div class="s">{esc(p[1])} {digits(sunrise, lang)} · {esc(p[4])} {digits(sunset, lang)}</div></div></div>')
+    if RAMADANS:
+        boxes.append(f'<div class="box">{icon("moon")}<div>{ramadan_link(c)}</div></div>')
+    header_cells = ''.join(f'<th>{esc(n)}</th>' for n in p)
+    cta_text = t['cta_text'] or strings[lang]['short']
+    head_html = head(lang, title, desc, url, rel, alternates=city_alternates(c), jsonld=[crumbs, faq_ld]).replace(
+        f'<link rel="stylesheet" href="{rel}static/style.css">',
+        f'<link rel="preload" href="{rel}static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>'
+        f'<link rel="stylesheet" href="{rel}static/fonts.css"><link rel="stylesheet" href="{rel}static/city.css">')
+    body = [
+        head_html.replace('<html ', '<html data-v="gece" ', 1),
+        f'<body><header class="hdr"><div class="wrap"><a class="brand" href="{rel}{lang}/"><img src="{rel}static/icon-192.png" alt="" width="34" height="34">Huzur Vakti</a>'
+        f'<a class="lang" href="{rel}">🌐 {esc(t["name"])}</a></div></header>',
+        f'<div class="hero"><canvas id="sky" data-lat="{c["lat"]}" data-lon="{c["lon"]}" aria-hidden="true"></canvas><div class="wrap hg">',
+        f'<div class="hhead"><p class="crumbs"><a href="{rel}{lang}/">{esc(t["index_h1"])}</a> › {esc(c["countryNames"][lang])}</p>'
+        f'<h1>{esc(t["h1"].format(city=name))}</h1><p class="dateline">{esc(dateline)}</p></div>',
+        f'<ul class="today">{cards}</ul>',
+        f'<div class="hnext"><div class="next-row"><div class="ring"><svg viewBox="0 0 132 132" aria-hidden="true">'
+        f'<circle cx="66" cy="66" r="58" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/>'
+        f'<circle id="arc" cx="66" cy="66" r="58" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="364.4" stroke-dashoffset="364.4"/></svg>'
+        f'<div class="c"><b id="cd"></b></div></div><div><div class="lbl">{esc(t["next"])}</div><div class="nm" id="nextname"></div><div class="at" id="nextat"></div></div></div>'
+        f'<div class="btns"><a class="btn p" href="{esc(play_link(lang, c["slug"]))}" rel="noopener">{esc(t["play"])}</a>'
+        f'<a class="btn g" href="{APPSTORE}" rel="noopener">{esc(t["appstore"])}</a></div></div>',
+        '</div></div>',
+        '<main><div class="wrap">',
+        f'<div class="day"><div class="hd"><span>{esc(name)}</span><b id="clock"></b></div>'
+        f'<div class="track" id="track">{marks}<div class="nowdot" id="nowdot"></div></div>'
+        f'<div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>',
+        f'<div class="info">{"".join(boxes)}</div>',
+        f'<h2 id="month-title">{esc(month_title)}</h2>',
+        f'<div class="cols"><div class="tablewrap"><table class="month" data-month="{printed.year}-{printed.month:02d}">'
+        f'<thead><tr><th>{esc(t["day"])}</th>{header_cells}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>',
+        f'<aside class="app"><div class="row"><img src="{rel}static/icon-192.png" alt=""><div><h3>{esc(t["cta_title"])}</h3>'
+        f'<p class="free">{esc(t["free"])}</p></div></div><p>{esc(cta_text)}</p>'
+        f'<a class="btn p" href="{esc(play_link(lang, c["slug"]))}" rel="noopener">{esc(t["play"])}</a>'
+        f'<a class="btn g" href="{APPSTORE}" rel="noopener">{esc(t["appstore"])}</a></aside></div>',
+        f'<h2>{esc(t["facts"])}</h2><dl class="facts">{facts_html}</dl>',
+        f'<p class="note">{esc(t["note"].format(method=c["methodTitles"][lang]))}</p>',
+        faq_html,
+    ]
+    near = sorted((o for o in by_lang[lang] if o['country'] == c['country'] and o is not c),
+                  key=lambda o: (o['lat'] - c['lat']) ** 2 + (o['lon'] - c['lon']) ** 2)[:30]
+    if near:
+        body.append(f'<h2>{esc(t["more"])}</h2>{city_list(near, lang, rel)}'
+                    f'<p><a href="{rel}{lang}/">{esc(t["index_h1"])} – {esc(t["cities"])}</a></p>')
+    body += ['</div></main>', foot(lang),
+             '<script id="pt" type="application/json">' + json.dumps(data, ensure_ascii=False) + '</script>',
+             f'<script src="{rel}static/sky.js" defer></script><script src="{rel}static/city.js" defer></script>',
+             '</body></html>']
+    return '\n'.join(body)
+
+
 def date_text(d, lang):
     t = T[lang]
     return digits(f'{d.day} {t.get("months_of", t["months"])[d.month - 1]} {d.year}', lang)
@@ -947,8 +1075,7 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / 'static').mkdir(parents=True)
-    for f in (ROOT / 'static').iterdir():
-        shutil.copy2(f, OUT / 'static' / f.name)
+    shutil.copytree(ROOT / 'static', OUT / 'static', dirs_exist_ok=True)
     (OUT / '.nojekyll').write_text('', encoding='utf-8')
     # Files that must sit at the site root as they are, e.g. Search Console's
     # ownership file (deleting it un-verifies the property).
@@ -973,7 +1100,7 @@ def main():
         for c in by_lang[lang]:
             folder = OUT / lang / c['slug']
             folder.mkdir()
-            (folder / 'index.html').write_text(city_page(c, by_lang, strings, start, today), encoding='utf-8')
+            (folder / 'index.html').write_text((city_page_v2 if (lang, c['slug']) in PILOT else city_page)(c, by_lang, strings, start, today), encoding='utf-8')
             urls.append(f'{BASE}{lang}/{c["slug"]}/')
             for ramadan in RAMADANS:
                 rfolder = folder / ramadan_slug(ramadan)
