@@ -797,49 +797,47 @@ def city_page_v2(c, by_lang, strings, start, today):
         boxes.append(f'<div class="box">{icon("moon")}<div>{ramadan_link(c)}</div></div>')
     header_cells = ''.join(f'<th>{esc(n)}</th>' for n in p)
     cta_text = t['cta_text'] or strings[lang]['short']
+    phase_js = ('(function(){try{var t=' + json.dumps(list(times)) + ',z=' + json.dumps(c['tz']) +
+                ',o={};new Intl.DateTimeFormat("en-GB",{timeZone:z,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date())'
+                '.forEach(function(p){o[p.type]=p.value});var n=+o.hour*60+ +o.minute,k=-1;t.forEach(function(x,i){if(n>=+x.slice(0,2)*60+ +x.slice(3))k=i});'
+                'document.documentElement.setAttribute("data-v",k<0||k==5?"gece":["imsak","sabah","ogle","ikindi","aksam"][k])}catch(e){}})()')
     head_html = head(lang, title, desc, url, rel, alternates=city_alternates(c), jsonld=[crumbs, faq_ld]).replace(
         f'<link rel="stylesheet" href="{rel}static/style.css">',
         f'<link rel="preload" href="{rel}static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>'
-        f'<link rel="stylesheet" href="{rel}static/fonts.css"><link rel="stylesheet" href="{rel}static/city.css">')
+        f'<link rel="stylesheet" href="{rel}static/fonts.css"><link rel="stylesheet" href="{rel}static/city.css">'
+        f'<script>{phase_js}</script>')
+    store_play = f'<a class="store p" href="{esc(play_link(lang, c["slug"]))}" rel="noopener">{esc(t["play"])}</a>'
+    store_ios = f'<a class="store" href="{APPSTORE}" rel="noopener">{esc(t["appstore"])}</a>'
     body = [
         head_html.replace('<html ', '<html data-v="gece" ', 1),
-        f'<body><header class="hdr"><div class="wrap"><a class="brand" href="{rel}{lang}/"><img src="{rel}static/icon-192.png" alt="" width="34" height="34">Huzur Vakti</a>'
-        f'<a class="lang" href="{rel}">🌐 {esc(t["name"])}</a></div></header>',
-        f'<div class="hero"><canvas id="sky" data-lat="{c["lat"]}" data-lon="{c["lon"]}" aria-hidden="true"></canvas><div class="wrap hg">',
-        f'<div class="hhead"><p class="crumbs"><a href="{rel}{lang}/">{esc(t["index_h1"])}</a> › {esc(c["countryNames"][lang])}</p>'
-        f'<h1>{esc(t["h1"].format(city=name))}</h1><p class="dateline">{esc(dateline)}</p></div>',
-        f'<ul class="today">{cards}</ul>',
-        f'<div class="hnext"><div class="next-row"><div class="ring"><svg viewBox="0 0 132 132" aria-hidden="true">'
-        f'<circle cx="66" cy="66" r="58" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="9"/>'
-        f'<circle id="arc" cx="66" cy="66" r="58" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="364.4" stroke-dashoffset="364.4"/></svg>'
-        f'<div class="c"><b id="cd"></b></div></div><div><div class="lbl">{esc(t["next"])}</div><div class="nm" id="nextname"></div><div class="at" id="nextat"></div></div></div>'
-        f'<div class="btns"><a class="btn p" href="{esc(play_link(lang, c["slug"]))}" rel="noopener">{esc(t["play"])}</a>'
-        f'<a class="btn g" href="{APPSTORE}" rel="noopener">{esc(t["appstore"])}</a></div></div>',
-        '</div></div>',
+        '<body><header class="hero">',
+        f'<div class="wrap nav"><a class="brand" href="{rel}{lang}/"><img src="{rel}static/icon-192.png" alt="" width="30" height="30">Huzur Vakti</a>'
+        f'<span class="sp"></span><a class="l" href="{rel}{lang}/">{esc(t["index_h1"])}</a><a class="l lang" href="{rel}">{esc(t["name"])}</a></div>',
+        f'<div class="wrap hcopy"><div><p class="crumbs cap"><a href="{rel}{lang}/">{esc(t["index_h1"])}</a> · {esc(c["countryNames"][lang])}</p>'
+        f'<h1>{esc(t["h1"].format(city=name))}</h1><p class="dateline">{esc(dateline)}</p></div>'
+        f'<div class="upnext"><div class="cap">{esc(t["next"])}</div><div class="nm"><span id="nextname"></span> <span id="nextat"></span></div>'
+        f'<div class="cd" id="cd"></div></div></div>',
+        f'<div class="wrap band"><ul class="today">{cards}</ul></div>',
+        '</header>',
         '<main><div class="wrap">',
-        f'<div class="day"><div class="hd"><span>{esc(name)}</span><b id="clock"></b></div>'
-        f'<div class="track" id="track">{marks}<div class="nowdot" id="nowdot"></div></div>'
-        f'<div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>',
-        f'<div class="info">{"".join(boxes)}</div>',
-        f'<h2 id="month-title">{esc(month_title)}</h2>',
-        f'<div class="cols"><div class="tablewrap"><table class="month" data-month="{printed.year}-{printed.month:02d}">'
-        f'<thead><tr><th>{esc(t["day"])}</th>{header_cells}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>',
-        f'<aside class="app"><div class="row"><img src="{rel}static/icon-192.png" alt=""><div><h3>{esc(t["cta_title"])}</h3>'
-        f'<p class="free">{esc(t["free"])}</p></div></div><p>{esc(cta_text)}</p>'
-        f'<a class="btn p" href="{esc(play_link(lang, c["slug"]))}" rel="noopener">{esc(t["play"])}</a>'
-        f'<a class="btn g" href="{APPSTORE}" rel="noopener">{esc(t["appstore"])}</a></aside></div>',
-        f'<h2>{esc(t["facts"])}</h2><dl class="facts">{facts_html}</dl>',
-        f'<p class="note">{esc(t["note"].format(method=c["methodTitles"][lang]))}</p>',
-        faq_html,
+        f'<div class="sec"><div><h2 id="month-title">{esc(month_title)}</h2><div class="tablewrap"><table class="month" data-month="{printed.year}-{printed.month:02d}">'
+        f'<thead><tr><th>{esc(t["day"])}</th>{header_cells}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+        f'<p class="note">{esc(t["note"].format(method=c["methodTitles"][lang]))}</p>{ramadan_link(c)}</div>',
+        f'<aside class="side"><h3>{esc(t["facts"])}</h3><dl class="facts">{facts_html}'
+        f'<dt>{esc(DAYLEN[lang])}</dt><dd>{digits(f"{dl // 60}:{dl % 60:02d}", lang)} · {esc(p[1])} {digits(sunrise, lang)} – {esc(p[4])} {digits(sunset, lang)}</dd></dl>'
+        f'<div class="app"><div class="cap">Huzur Vakti</div><h3>{esc(t["cta_title"])}</h3><p>{esc(cta_text)}</p>'
+        f'<div class="stores">{store_play}{store_ios}</div></div></aside></div>',
+        f'<div class="block">{faq_html}</div>',
     ]
     near = sorted((o for o in by_lang[lang] if o['country'] == c['country'] and o is not c),
                   key=lambda o: (o['lat'] - c['lat']) ** 2 + (o['lon'] - c['lon']) ** 2)[:30]
     if near:
-        body.append(f'<h2>{esc(t["more"])}</h2>{city_list(near, lang, rel)}'
-                    f'<p><a href="{rel}{lang}/">{esc(t["index_h1"])} – {esc(t["cities"])}</a></p>')
-    body += ['</div></main>', foot(lang),
+        body.append(f'<div class="block"><h2>{esc(t["more"])}</h2>{city_list(near, lang, rel)}'
+                    f'<a class="all" href="{rel}{lang}/">{esc(t["index_h1"])} – {esc(t["cities"])} →</a></div>')
+    body += ['</div></main>',
+             foot(lang).replace('</div></footer>', '<span class="credit">Photos: Unsplash</span></div></footer>'),
              '<script id="pt" type="application/json">' + json.dumps(data, ensure_ascii=False) + '</script>',
-             f'<script src="{rel}static/sky.js" defer></script><script src="{rel}static/city.js" defer></script>',
+             f'<script src="{rel}static/city.js" defer></script>',
              '</body></html>']
     return '\n'.join(body)
 

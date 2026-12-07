@@ -66,8 +66,8 @@
     else { start = secs(today[cur]); end = secs(today[next]); label = names[next]; }
     document.documentElement.setAttribute('data-v', cur < 0 || cur === 5 ? 'gece' : PH[cur]);
     cards.forEach(function (li, k) { li.classList.toggle('cur', k === cur); li.classList.toggle('next', k === next); });
-    var left = Math.max(0, end - now.s), mins = Math.ceil(left / 60);
-    if ($('cd')) $('cd').textContent = loc(mins >= 60 ? Math.floor(mins / 60) + ':' + pad(mins % 60) : String(mins));
+    var left = Math.max(0, end - now.s);
+    if ($('cd')) $('cd').textContent = loc(pad(Math.floor(left / 3600)) + ':' + pad(Math.floor(left % 3600 / 60)) + ':' + pad(left % 60));
     if ($('arc')) $('arc').style.strokeDashoffset = (364.4 * (1 - Math.min(1, Math.max(0, (now.s - start) / (end - start))))).toFixed(1);
     if ($('nextname')) $('nextname').textContent = label;
     if ($('nextat')) $('nextat').textContent = loc(next >= 0 ? today[next] : (dayTimes(i + 1) || today)[0]);
@@ -123,5 +123,5 @@
   }
 
   render();
-  setInterval(render, 15000);
+  setInterval(render, 1000);
 })();
