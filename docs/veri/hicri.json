@@ -3,7 +3,8 @@
   "note": "Hijri month starts as each country announced them: {\"EG\": {\"1448-09\": \"2027-02-08\"}}. Edited with araclar/tools/hicri_ekle.py.",
   "countries": {
     "EG": {
-      "1448-06": "2026-11-11"
+      "1448-06": "2026-11-11",
+      "1448-07": "2026-12-10"
     },
     "MA": {
       "1448-06": "2026-11-11"
