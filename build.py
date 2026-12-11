@@ -883,6 +883,7 @@ def language_page(lang, by_lang, strings, langs):
         '<body>' + hero(lang, rel, 'aksam', t['index_h1'], crumbs='Huzur Vakti', sub=strings[lang]['intro']),
         '<main><div class="wrap">',
         f'<div class="sec"><p class="lead">{esc(strings[lang]["about"])}</p>{app_card(lang, strings, f"index-{lang}")}</div>',
+        (f'<p class="ramadan-link"><a href="{EUROPE_SLUG}/">Avrupa namaz vakitleri (Diyanet takvimi) →</a></p>' if lang == 'tr' else ''),
         f'<div class="block"><h2>{esc(t["cities"])}</h2>{city_list(by_lang[lang], lang, rel)}</div>',
         ramadan_list(lang, by_lang, rel),
         f'<div class="block"><h2>{esc(t["languages"])}</h2><ul class="langs">{others}</ul></div>',
@@ -914,6 +915,96 @@ def not_found():
         head('en', 'Page not found – Huzur Vakti', 'This page does not exist.', BASE, '/'),
         '<body>' + hero(None, '/', 'gece', 'Page not found', sub='This page does not exist.'),
         '<main><div class="wrap"><a class="all" href="/">Huzur Vakti →</a></div></main>', foot('en'), '</body></html>',
+    ])
+
+# Turkish landing page for Turks in Europe (t139/t149, Dec 2026): every
+# European city the site carries with Diyanet's method, grouped by country.
+EUROPE_SLUG = 'avrupa-diyanet-namaz-vakitleri'
+EUROPE = ['DE', 'NL', 'AT', 'BE', 'CH', 'MK']
+EUROPE_FAQ = [
+    ('Vakitler Diyanet’in Avrupa takvimiyle aynı mı?',
+     'Evet. İmsak ve yatsı, Diyanet’in Avrupa şehirleri için yayımladığı vakit tablolarına göre ayarlanır. '
+     'Tablosu olan şehirlerde dakikası dakikasına aynıdır; arada kalan yerlerde en yakın şehirlerin tablosundan hesaplanır.'),
+    ('Yazın yatsı neden bu kadar geç, imsak neden bu kadar erken?',
+     'Avrupa’nın kuzeyinde yaz gecelerinde güneş ufkun çok altına inmez. Diyanet bu şehirler için özel bir kural uygular; '
+     'Huzur Vakti de aynı kuralı izler, böylece cami takvimiyle uygulama aynı saati gösterir.'),
+    ('Ezan vakti girince bildirim gelir mi?',
+     'Evet. Huzur Vakti ücretsiz ve reklamsızdır; her vakit için ezan ya da sessiz bildirim seçebilirsiniz. '
+     'Vakitler telefonda hesaplanır, internet olmasa da çalışır.'),
+]
+
+
+def europe_page(by_lang, strings, start, today):
+    lang = 'tr'
+    t = T[lang]
+    rel = '../../'
+    url = f'{BASE}{lang}/{EUROPE_SLUG}/'
+    title = 'Avrupa Namaz Vakitleri (Diyanet) – Almanya, Hollanda, Avusturya, Belçika, İsviçre'
+    desc = ('Avrupa’daki şehirler için Diyanet takvimine uygun namaz vakitleri: imsak, güneş, öğle, ikindi, akşam ve yatsı. '
+            'Almanya, Hollanda, Avusturya, Belçika ve İsviçre. Ücretsiz, reklamsız Huzur Vakti.')
+    groups = []
+    for code in EUROPE:
+        cs = [c for c in by_lang.get('tr', []) if c['country'] == code and c['method'] == 'turkiye']
+        if not cs:
+            # Belgium and Switzerland have no Turkish pages: link the French/German page, Turkish name.
+            cs = [c for l in ('de', 'fr') for c in by_lang.get(l, []) if c['country'] == code and c['method'] == 'turkiye']
+        if not cs:
+            continue
+        items = ''.join(f'<li><a href="{rel}{c["lang"]}/{c["slug"]}/">{esc(c["names"].get("tr") or c["names"][c["lang"]])}</a></li>'
+                        for c in sorted(cs, key=lambda c: (c["names"].get("tr") or c["names"][c["lang"]]).replace('İ', 'I')))
+        groups.append((cs[0]['countryNames']['tr'], len(cs), items))
+    total = sum(n for _, n, _ in groups)
+    blocks = ''.join(f'<h3 class="country">{esc(name)} · {n} şehir</h3><ul class="cities">{items}</ul>' for name, n, items in groups)
+    # Today's times in the big cities: 62 days from the build are embedded and
+    # the visitor's browser picks today (the site is rebuilt every month).
+    big = ['Berlin', 'Köln', 'Frankfurt', 'Hamburg', 'Münih', 'Stuttgart', 'Amsterdam', 'Rotterdam', 'Viyana', 'Brüksel']
+    pool = {(c['names'].get('tr') or ''): c for l in ('tr', 'de', 'fr') for c in by_lang.get(l, [])
+            if c['country'] in EUROPE and c['method'] == 'turkiye'}
+    first = max(0, (today - start).days - 1)
+    rows, data = [], {}
+    for name in big:
+        c = pool.get(name)
+        if not c:
+            continue
+        data[c['slug']] = c['days'][first:first + 62]
+        rows.append(f'<tr data-c="{c["slug"]}"><td><a href="{rel}{c["lang"]}/{c["slug"]}/">{esc(name)}</a></td>'
+                    + ''.join(f'<td>{esc(x)}</td>' for x in c['days'][min(first + 1, len(c['days']) - 1)]) + '</tr>')
+    p = strings['tr']['prayers']
+    today_html = (f'<div class="block"><h2>Bugün büyük şehirlerde</h2><p class="note" id="eu-date"></p><div class="tablewrap"><table class="month">'
+                  '<thead><tr><th>Şehir</th>' + ''.join(f'<th>{esc(x)}</th>' for x in p) + '</tr></thead><tbody>'
+                  + ''.join(rows) + '</tbody></table></div></div>'
+                  '<script>(function(){var D=' + json.dumps(data, separators=(',', ':')) + ',s=' + json.dumps(date.fromordinal(start.toordinal() + first).isoformat()) + ';'
+                  'try{var t=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());'
+                  'var i=Math.round((Date.parse(t)-Date.parse(s))/864e5);'
+                  'document.querySelectorAll("tr[data-c]").forEach(function(r){var d=(D[r.getAttribute("data-c")]||[])[i];if(!d)return;'
+                  'var c=r.children;for(var k=0;k<6;k++)c[k+1].textContent=d[k];});'
+                  'document.getElementById("eu-date").textContent=new Intl.DateTimeFormat("tr-TR",{day:"numeric",month:"long",year:"numeric",weekday:"long",timeZone:"Europe/Berlin"}).format(new Date());'
+                  '}catch(e){}})();</script>')
+    faq_html = '<h2>Sık sorulanlar</h2><div class="faq">' + ''.join(
+        f'<div><h3>{esc(q)}</h3><p>{esc(a)}</p></div>' for q, a in EUROPE_FAQ) + '</div>'
+    jsonld = [{
+        '@context': 'https://schema.org', '@type': 'FAQPage',
+        'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in EUROPE_FAQ],
+    }, {
+        '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+        'itemListElement': [
+            {'@type': 'ListItem', 'position': 1, 'name': t['index_h1'], 'item': f'{BASE}{lang}/'},
+            {'@type': 'ListItem', 'position': 2, 'name': 'Avrupa Namaz Vakitleri', 'item': url},
+        ],
+    }]
+    lead = (f'Almanya’dan İsviçre’ye {total} şehrin namaz vakitleri, Diyanet’in Avrupa takvimiyle aynı. '
+            'Şehrinizi seçin: bugünkü vakitler, aylık takvim ve kıble yönü bir sayfada.')
+    return '\n'.join([
+        head(lang, title, desc, url, rel, jsonld=jsonld),
+        '<body>' + hero(lang, rel, 'gece', 'Avrupa Namaz Vakitleri',
+                        crumbs=f'<a href="{rel}{lang}/">{esc(t["index_h1"])}</a> · Diyanet takvimi',
+                        sub='İmsak, güneş, öğle, ikindi, akşam ve yatsı'),
+        '<main><div class="wrap">',
+        f'<div class="sec"><p class="lead">{esc(lead)}</p>{app_card(lang, strings, "avrupa", "Avrupa’da ezanı kaçırmayın")}</div>',
+        today_html,
+        f'<div class="block"><h2>Bütün şehirler</h2>{blocks}</div>',
+        f'<div class="block">{faq_html}</div>',
+        '</div></main>', foot(lang), '</body></html>',
     ])
 
 
@@ -986,6 +1077,11 @@ def main():
                 rfolder.mkdir()
                 (rfolder / 'index.html').write_text(ramadan_page(c, by_lang, strings, start, ramadan), encoding='utf-8')
                 urls.append(f'{BASE}{lang}/{c["slug"]}/{ramadan_slug(ramadan)}/')
+    if 'tr' in by_lang:
+        folder = OUT / 'tr' / EUROPE_SLUG
+        folder.mkdir()
+        (folder / 'index.html').write_text(europe_page(by_lang, strings, start, today), encoding='utf-8')
+        urls.append(f'{BASE}tr/{EUROPE_SLUG}/')
     (OUT / '404.html').write_text(not_found(), encoding='utf-8')
 
     stamp = today.isoformat()
